@@ -1,0 +1,43 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { getWorkspaceAccess, getAccessibleBranches, requirePermission } from '@/lib/workspace/access';
+import { cookies } from 'next/headers';
+const fail=(error:string,status=400)=>NextResponse.json({error},{status});
+async function context(){const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)return {db,user:null,businessId:null};const {data:m}=await db.from('business_memberships').select('business_id').eq('user_id',user.id).eq('status','active').limit(1).maybeSingle();return {db,user,businessId:m?.business_id??null};}
+export async function GET(req:Request){
+ const access=await getWorkspaceAccess(); const {db,user,businessId}=await context();
+ if(!user)return fail('Please sign in again.',401);
+ if(!businessId)return fail('No active workspace.',403);
+ const params=new URL(req.url).searchParams;
+ const type=params.get('type');
+ const tables:Record<string,string>={product:'products',products:'products',customer:'customers',customers:'customers',expense:'expenses',expenses:'expenses',supplier:'suppliers',suppliers:'suppliers',sale:'sales',sales:'sales',inventory:'inventory_records',inventory_records:'inventory_records'};
+ const table=tables[type||''];if(!table)return fail(`Unknown record type: ${type||'(missing)'}.`); const permission=table==='expenses'?'finance.view':table==='inventory_records'?'inventory.view':table==='products'?'products.view':table==='suppliers'?'suppliers.view':table==='sales'?'sales.view':'customers.view'; const denied=requirePermission(access,permission); if(denied)return fail(denied.error,denied.status);
+ const page=Math.max(1,Number(params.get('page')||1));
+ const pageSize=Math.min(100,Math.max(10,Number(params.get('pageSize')||25)));
+ const search=(params.get('search')||'').trim().slice(0,120);
+ const status=params.get('status')||'active';
+ const allowedSort:Record<string,string>={created_at:'created_at',updated_at:'updated_at',name:'name',expense_date:'expense_date',transaction_date:'transaction_date',amount:'amount',status:'status',sku:'sku'};
+ const sort=allowedSort[params.get('sort')||'']||(table==='sales'?'transaction_date':table==='expenses'?'expense_date':table==='inventory_records'?'updated_at':'created_at');
+ const ascending=params.get('direction')==='asc';
+ const from=(page-1)*pageSize,to=from+pageSize-1;
+ let q=db.from(table).select('*',{count:'exact'}).eq('business_id',businessId).order(sort,{ascending,nullsFirst:false}).order('id',{ascending:true}).range(from,to);
+ if(['expenses','sales','inventory_records'].includes(table)){const branches=access?await getAccessibleBranches(access):[];const cookieStore=await cookies();const requestedBranch=cookieStore.get('waypoint_branch_id')?.value||'';const branch=branches.find((item:any)=>item.id===requestedBranch);if(branch)q=q.eq('branch_id',branch.id);else if(['expenses','sales'].includes(table)&&branches.length)q=q.or(`branch_id.is.null,branch_id.in.(${branches.map((item:any)=>item.id).join(',')})`);else if(table==='inventory_records'&&branches.length)q=q.in('branch_id',branches.map((item:any)=>item.id));}
+ if(['products','customers','expenses','suppliers'].includes(table) && status!=='all')q=q.eq('status',status);
+ if(search){if(table==='products')q=q.or(`name.ilike.%${search.replace(/[%,()]/g,' ')}%,sku.ilike.%${search.replace(/[%,()]/g,' ')}%`);else if(['customers','suppliers'].includes(table))q=q.ilike('name',`%${search.replace(/[%,()]/g,' ')}%`);else if(table==='expenses')q=q.ilike('description',`%${search.replace(/[%,()]/g,' ')}%`);}
+ let {data,error,count}=await q;
+ if(error && table==='expenses' && /status|column/i.test(error.message)){
+   let fallback=db.from('expenses').select('*',{count:'exact'}).eq('business_id',businessId).order('expense_date',{ascending:false}).order('id',{ascending:true}).range(from,to);
+   if(search)fallback=fallback.ilike('description',`%${search.replace(/[%,()]/g,' ')}%`);
+   const result=await fallback;data=result.data;error=result.error;count=result.count;
+ }
+ if(error)return fail(error.message,500);
+ return NextResponse.json({data:data||[],pagination:{page,pageSize,total:count||0,totalPages:Math.max(1,Math.ceil((count||0)/pageSize))}});
+}
+export async function POST(req:Request){const access=await getWorkspaceAccess();const {db,user,businessId}=await context();if(!user)return fail('Please sign in again.',401);if(!businessId)return fail('No active workspace.',403);const b=await req.json().catch(()=>null);if(!b)return fail('Invalid request.'); const permission=b.type==='expense'?'finance.manage':b.type==='product'||b.type==='stock-movement'||b.type==='supplier'?'inventory.manage':'sales.manage'; const denied=requirePermission(access,permission); if(denied)return fail(denied.error,denied.status); const branches=access?await getAccessibleBranches(access):[];const cookieStore=await cookies();const requestedBranch=cookieStore.get('waypoint_branch_id')?.value||'';const activeBranch=branches.find((branch:any)=>branch.id===requestedBranch)||branches[0]; let table='';let row:any={business_id:businessId};
+ switch(b.type){case'product':{const vals=[Number(b.cost||0),Number(b.price||0),Number(b.openingStock||0),Number(b.reorderLevel||0)];if(!String(b.name||'').trim()||!vals.every(n=>Number.isFinite(n)&&n>=0))return fail('Enter a product name and valid non-negative prices and quantities.');const {data,error}=activeBranch?await db.rpc('workspace_create_product_for_branch',{p_business_id:businessId,p_branch_id:activeBranch.id,p_name:String(b.name).trim(),p_sku:String(b.sku||''),p_description:String(b.description||''),p_unit_cost:vals[0],p_selling_price:vals[1],p_unit_name:String(b.unit||'unit'),p_opening_quantity:vals[2],p_reorder_level:vals[3]}):{data:null,error:{message:'No active branch is assigned to your account.'}};if(error)return fail(error.message,403);if(String(b.barcode||'').trim()){const {error:be}=await db.from('products').update({barcode:String(b.barcode).trim()}).eq('id',data).eq('business_id',businessId);if(be)return fail(be.message);}return NextResponse.json({success:true,data:{id:data},message:'Product, barcode and opening stock created.'});}
+ case'stock-movement':{const qty=Number(b.quantity);if(!Number.isFinite(qty)||qty<=0)return fail('Enter a quantity greater than zero.');const type=String(b.movementType||'purchase');const delta=type==='write_off'?-qty:qty;const {error}=activeBranch?await db.rpc('workspace_adjust_stock_for_branch',{p_business_id:businessId,p_branch_id:activeBranch.id,p_product_id:String(b.productId),p_quantity_delta:delta,p_movement_type:type,p_notes:String(b.notes||'')}):{error:{message:'No active branch is assigned to your account.'}};if(error)return fail(error.message,403);return NextResponse.json({success:true,message:'Inventory movement recorded.'});}
+ case'customer':table='customers';row={...row,name:String(b.name||'').trim(),phone:String(b.phone||'').trim()||null,email:String(b.email||'').trim()||null};if(!row.name)return fail('Enter a customer name.');break;
+ case'expense':table='expenses';row={...row,branch_id:activeBranch?.id||null,category:String(b.category||'Other'),description:String(b.description||'').trim(),amount:Number(b.amount),expense_date:String(b.date||''),payment_method:String(b.paymentMethod||'cash'),created_by:user.id};if(!row.description||!Number.isFinite(row.amount)||row.amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(row.expense_date))return fail('Enter a description, valid amount and date.');break;
+ case'supplier':table='suppliers';row={...row,name:String(b.name||'').trim(),contact_person:String(b.contactPerson||'').trim()||null,email:String(b.email||'').trim()||null,phone:String(b.phone||'').trim()||null,address:String(b.address||'').trim()||null};if(!row.name)return fail('Enter a supplier name.');break;
+ default:return fail('Unsupported record type.');}
+ const {data,error}=await db.from(table).insert(row).select('*').single();if(error)return fail(error.message);return NextResponse.json({success:true,data,message:'Record saved successfully.'});}

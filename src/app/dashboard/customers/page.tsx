@@ -1,0 +1,2 @@
+import {RecordManager} from '@/components/workspace/record-manager';
+export default function CustomersPage(){return <RecordManager type="customer" title="Customers" description="Keep customer details in one place and associate them with sales at checkout." addLabel="Add customer" fields={[{key:'name',label:'Customer or business name',required:true},{key:'phone',label:'Phone number',placeholder:'09xx xxx xxxx'},{key:'email',label:'Email address',type:'email'}]} columns={[{key:'name',label:'Name'},{key:'phone',label:'Phone'},{key:'email',label:'Email'}]}/>}

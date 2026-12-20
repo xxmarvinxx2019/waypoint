@@ -1,0 +1,65 @@
+import { createClient } from '@/lib/supabase/server';
+
+export type WorkspaceAccess = {
+  db: Awaited<ReturnType<typeof createClient>>;
+  user: any;
+  businessId: string;
+  membershipId: string;
+  roleKey: string;
+  permissions: Set<string>;
+};
+
+export async function getWorkspaceAccess(): Promise<WorkspaceAccess | null> {
+  const db = await createClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return null;
+  const { data: membership } = await db
+    .from('business_memberships')
+    .select('id,business_id,role_id,roles(role_key)')
+    .eq('user_id', user.id).eq('status', 'active').limit(1).maybeSingle();
+  if (!membership) return null;
+  const role = Array.isArray((membership as any).roles) ? (membership as any).roles[0] : (membership as any).roles;
+  if (!role?.role_key) return null;
+  const { data: grants } = await db
+    .from('role_permissions')
+    .select('permissions(permission_key)')
+    .eq('role_id', membership.role_id);
+  const permissions = new Set((grants || []).map((g: any) => {
+    const p = Array.isArray(g.permissions) ? g.permissions[0] : g.permissions;
+    return p?.permission_key;
+  }).filter(Boolean));
+  // Owner is always unrestricted, including permissions added by future migrations.
+  if (role.role_key === 'owner') permissions.add('*');
+  return { db, user, businessId: membership.business_id, membershipId: membership.id, roleKey: role.role_key, permissions };
+}
+
+export function can(access: WorkspaceAccess, permission: string) {
+  return access.roleKey === 'owner' || access.permissions.has('*') || access.permissions.has(permission);
+}
+
+export function requirePermission(access: WorkspaceAccess | null, permission: string) {
+  if (!access) return { error: 'An active workspace membership is required.', status: 403 as const };
+  if (!can(access, permission)) return { error: 'You do not have permission to perform this action.', status: 403 as const };
+  return null;
+}
+
+
+/** Returns only active branches the current membership is allowed to operate in. */
+export async function getAccessibleBranches(access: WorkspaceAccess) {
+  const { data: branches, error } = await access.db
+    .from('branches')
+    .select('id,name,code,status,created_at')
+    .eq('business_id', access.businessId)
+    .eq('status', 'active')
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(`Unable to load accessible branches: ${error.message}`);
+  if (access.roleKey === 'owner') return branches || [];
+  const { data: assignments, error: assignmentError } = await access.db
+    .from('business_membership_branches')
+    .select('branch_id')
+    .eq('business_id', access.businessId)
+    .eq('membership_id', access.membershipId);
+  if (assignmentError) throw new Error(`Unable to verify branch assignments: ${assignmentError.message}`);
+  const allowed = new Set((assignments || []).map((row: any) => row.branch_id));
+  return (branches || []).filter((branch: any) => allowed.has(branch.id));
+}

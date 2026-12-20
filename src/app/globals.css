@@ -1,0 +1,23 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+:root{--forest:#064E3B;--green:#16A34A;--sage:#A7F3D0;--surface:#F0FDF4;--paper:#F7F9F6;--ink:#111827;--muted:#64748B;--line:#E5E7EB;--white:#fff;--shadow:0 10px 30px rgba(18,49,35,.055)}
+*{box-sizing:border-box}html,body{min-height:100%;}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:14px}h1,h2,h3,h4,.brand-word{font-family:Manrope,Inter,sans-serif}a{color:inherit;text-decoration:none}button,input,select{font:inherit}button{cursor:pointer}.brand{display:inline-flex;align-items:center;gap:10px;min-width:0}.brand-mark{display:block;width:38px;height:38px;flex:none}.brand-word{font-size:22px;font-weight:800;letter-spacing:-1.1px;white-space:nowrap}.brand-way{color:#48AD7B}.brand-point{color:#202322}.brand-point-light{color:#fff}.panel{background:#fff;border:1px solid var(--line);border-radius:17px;box-shadow:0 2px 9px rgba(20,50,35,.025)}.nav-link{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:10px;color:#64736b;font-size:13px;font-weight:550;transition:background .16s,color .16s}.nav-link:hover{background:#f1f7f2;color:var(--forest)}.nav-link.active{background:#eaf5ed;color:var(--forest);font-weight:700}.field{width:100%;border:1px solid #dce5de;border-radius:10px;padding:12px 13px;background:#fff;outline:none}.field:focus{border-color:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.15)}.label{display:block;font-size:13px;font-weight:650;margin-bottom:7px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--forest);border-radius:10px;background:var(--forest);color:#fff;padding:11px 16px;font-weight:650;transition:background .16s,transform .16s}.btn:hover{background:#083f31;transform:translateY(-1px)}.btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #d8e2da;border-radius:10px;background:#fff;color:#33443a;padding:10px 14px;font-weight:600}.btn-secondary:hover{background:#f8fbf8}.eyebrow{font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:#16804d}.sidebar-label{padding:0 12px;color:#9aa69e;font-size:10px;font-weight:750;letter-spacing:.13em;text-transform:uppercase}.metric-card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:18px;min-width:0;box-shadow:0 2px 8px rgba(20,50,35,.025)}.metric-label{color:#69776f;font-size:12px;font-weight:600}.metric-value{font-family:Manrope,Inter,sans-serif;font-size:27px;font-weight:800;letter-spacing:-.8px;color:#17251e}.metric-note{margin-top:6px;color:#94a19a;font-size:11px}.mobile-nav{display:none}
+@media(max-width:1023px){.desktop-sidebar{display:none!important}.mobile-nav{display:flex}.app-main{padding-left:0!important}}
+@media(max-width:640px){.brand-mark{width:34px;height:34px}.brand-word{font-size:20px}.metric-card{padding:14px}.metric-value{font-size:23px}}
+
+/* Waypoint Platform Admin motion system */
+.admin-shell{min-height:100vh}
+.admin-sidebar{z-index:20}
+.admin-route-transition{min-height:calc(100vh - 72px)}
+@keyframes admin-page-enter{from{opacity:0;transform:translate3d(0,12px,0) scale(.997);filter:blur(2px)}to{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}}
+.admin-loading-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:15px;background:#e8f4eb;color:#087a4b;box-shadow:0 0 0 7px rgba(22,163,74,.055);animation:admin-mark-pulse 1.8s ease-in-out infinite}
+@keyframes admin-mark-pulse{0%,100%{box-shadow:0 0 0 5px rgba(22,163,74,.045);transform:scale(1)}50%{box-shadow:0 0 0 10px rgba(22,163,74,.09);transform:scale(1.035)}}
+.admin-loading-skeleton{position:relative;overflow:hidden;border:1px solid #e5ece6;background:linear-gradient(110deg,#fff 8%,#f2f7f2 18%,#fff 33%);background-size:220% 100%;animation:admin-shimmer 1.45s linear infinite}
+@keyframes admin-shimmer{to{background-position-x:-220%}}
+@media(prefers-reduced-motion:reduce){.admin-route-transition,.admin-loading-mark,.admin-loading-skeleton{animation:none!important;transition:none!important}}
+
+/* Workspace data-page polish: consistent SaaS surfaces, dialogs and reduced-motion support */
+@keyframes modalIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.workspace-page-enter{animation:workspaceEnter .28s cubic-bezier(.2,.75,.25,1) both}
+@keyframes workspaceEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.workspace-page-enter{animation:none!important}}

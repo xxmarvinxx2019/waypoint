@@ -1,0 +1,3 @@
+"use client";
+import ManagementTable from "../_components/management-table";
+export default function Page(){return <ManagementTable config={{title:"Users",description:"Customer profiles, platform roles, and associated businesses. Auth invitations and password operations remain controlled through Supabase Authentication.",rpc:"admin_list_users",filters:["all","active","no_business","platform_admin"],columns:[{key:"full_name",label:"Name"},{key:"email",label:"Email"},{key:"businesses",label:"Businesses"},{key:"platform_roles",label:"Platform roles"},{key:"created_at",label:"Joined",render:v=>v?new Date(v).toLocaleDateString():"—"}]}}/>}

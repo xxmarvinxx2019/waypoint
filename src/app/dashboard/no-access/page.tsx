@@ -1,0 +1,3 @@
+import Link from 'next/link';
+import { ShieldAlert } from 'lucide-react';
+export default function NoAccessPage(){return <main className="mx-auto flex min-h-[65vh] max-w-xl flex-col items-center justify-center px-6 text-center"><span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fff5e9] text-[#a66b20]"><ShieldAlert size={26}/></span><h1 className="mt-5 text-2xl font-extrabold text-[#203228]">You don’t have access to this page</h1><p className="mt-2 text-sm leading-6 text-[#718078]">Your workspace role does not currently include this permission. Ask your workspace Owner to update your role access.</p><Link href="/dashboard/profile" className="btn mt-6">Back to my profile</Link></main>}
