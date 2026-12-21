@@ -21,3 +21,39 @@
 .workspace-page-enter{animation:workspaceEnter .28s cubic-bezier(.2,.75,.25,1) both}
 @keyframes workspaceEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.workspace-page-enter{animation:none!important}}
+
+
+/* Workspace mobile viewport safeguards */
+.app-main,
+.admin-route-transition {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 1023px) {
+  .app-main {
+    padding-left: 0 !important;
+  }
+}
+.mobile-nav {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+
+/* Mobile workspace navigation: enforce grid over the legacy display:flex rule. */
+@media (max-width: 1023px) {
+  .mobile-nav {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    width: 100%;
+    min-height: 64px;
+    box-sizing: border-box;
+  }
+
+  .mobile-nav > a {
+    min-width: 0;
+    text-align: center;
+  }
+}

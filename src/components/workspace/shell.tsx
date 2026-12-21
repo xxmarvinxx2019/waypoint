@@ -135,6 +135,8 @@ export function WorkspaceShell({
   }, [path]);
 
   const allowed = (href: string) => {
+    // Every authenticated workspace member must retain access to their own profile.
+    if (href === "/dashboard/profile" || href === "/dashboard") return true;
     if (href === "/dashboard/roles") return roleKey === "owner";
     if (roleKey === "owner") return true;
 
@@ -246,12 +248,12 @@ export function WorkspaceShell({
   );
 
   return (
-    <div className="min-h-screen bg-[#F7F9F6]">
+    <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-[#F7F9F6]">
       <aside className="desktop-sidebar fixed inset-y-0 left-0 z-30 flex w-[252px] flex-col border-r border-[#E5E7EB] bg-white px-4 py-6">
         {sidebar}
       </aside>
 
-      <div className="app-main relative lg:pl-[252px]">
+      <div className="app-main relative w-full min-w-0 lg:pl-[252px]">
         <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-5 backdrop-blur sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -341,7 +343,7 @@ export function WorkspaceShell({
         </header>
 
         {branchError && <div role="alert" className="mx-5 mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 sm:mx-8">{branchError}</div>}
-        <div className="admin-route-transition">{children}</div>
+        <div className="admin-route-transition w-full min-w-0">{children}</div>
       </div>
 
       {mobileOpen && (
@@ -365,7 +367,10 @@ export function WorkspaceShell({
         </div>
       )}
 
-      <nav className="mobile-nav fixed inset-x-0 bottom-0 z-30 items-center justify-around border-t border-[#e5ebe6] bg-white/95 px-2 py-2 backdrop-blur lg:hidden">
+      <nav
+        aria-label="Primary mobile navigation"
+        className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-stretch border-t border-[#e5ebe6] bg-white/95 px-2 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] shadow-[0_-4px_18px_rgba(20,45,30,0.04)] backdrop-blur lg:hidden"
+      >
         {mobileItems
           .filter(([, href]) => allowed(href))
           .map(([label, href, Icon]) => (
@@ -373,12 +378,15 @@ export function WorkspaceShell({
               key={href}
               href={href}
               onClick={() => setMobileOpen(false)}
-              className={`flex min-w-0 flex-col items-center gap-1 px-2 py-1 text-[9px] font-semibold ${
-                path === href ? "text-[#16804d]" : "text-[#87938c]"
+              aria-current={path === href ? "page" : undefined}
+              className={`flex min-h-[54px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-[10px] leading-3 font-semibold transition-colors ${
+                path === href
+                  ? "bg-[#edf6f0] text-[#087a4b]"
+                  : "text-[#77847c] hover:bg-[#f5f8f5]"
               }`}
             >
-              <Icon size={18} />
-              {label}
+              <Icon size={20} strokeWidth={2} />
+              <span className="whitespace-nowrap">{label}</span>
             </Link>
           ))}
       </nav>
