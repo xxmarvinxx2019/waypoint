@@ -24,6 +24,7 @@ export function AdminPaymentNotifications() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
+  const [toastTitle, setToastTitle] = useState("New payment request");
   const [toastHref, setToastHref] = useState("/admin/payments");
   const [authorized, setAuthorized] = useState(false);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
@@ -81,14 +82,15 @@ export function AdminPaymentNotifications() {
           const notificationId = (payload as { payload?: { notification_id?: string } }).payload?.notification_id;
           if (notificationId) {
             void supabase.from("platform_admin_notifications")
-              .select("related_expansion_addon_id")
+              .select("notification_type,title,message,related_expansion_addon_id")
               .eq("id", notificationId)
               .maybeSingle()
               .then(({ data }) => {
-                if (!active) return;
-                const isExpansion = Boolean(data?.related_expansion_addon_id);
+                if (!active || !data) return;
+                const isExpansion = Boolean(data.related_expansion_addon_id);
                 setToastHref(isExpansion ? "/admin/expansion" : "/admin/payments");
-                setToast(isExpansion ? "A workspace submitted a new add-on payment. Please review the request." : "A new customer payment has been submitted. Please review it.");
+                setToastTitle(data.title || "Admin notification");
+                setToast(data.message || (data.notification_type === "payment_verified" ? "A Paddle payment was verified." : "A new customer payment requires review."));
               });
           }
           void load(supabase);
@@ -154,7 +156,7 @@ export function AdminPaymentNotifications() {
       {toast && (
         <div role="status" className="absolute right-0 top-12 z-[80] flex w-[min(88vw,340px)] items-start gap-3 rounded-xl border border-[#d7e8dc] bg-white p-3.5 text-left shadow-xl">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fff3df] text-[#a66a13]"><CreditCard size={17}/></span>
-          <div className="min-w-0 flex-1"><p className="text-xs font-extrabold text-[#173b2b]">New payment request</p><p className="mt-1 text-[11px] leading-5 text-[#718078]">{toast}</p><Link href={toastHref} onClick={() => setToast("")} className="mt-2 inline-flex items-center gap-1 text-[11px] font-extrabold text-[#087a4b]">Review request <ExternalLink size={11}/></Link></div>
+          <div className="min-w-0 flex-1"><p className="text-xs font-extrabold text-[#173b2b]">{toastTitle}</p><p className="mt-1 text-[11px] leading-5 text-[#718078]">{toast}</p><Link href={toastHref} onClick={() => setToast("")} className="mt-2 inline-flex items-center gap-1 text-[11px] font-extrabold text-[#087a4b]">Review request <ExternalLink size={11}/></Link></div>
           <button aria-label="Dismiss notification" onClick={() => setToast("")} className="rounded-lg p-1 text-[#849188] hover:bg-[#f2f6f2]"><X size={14}/></button>
         </div>
       )}
