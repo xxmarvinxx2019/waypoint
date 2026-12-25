@@ -85,6 +85,22 @@ export async function updateSession(request: NextRequest) {
       .maybeSingle();
 
     if (membership?.business_id) {
+      const { data: business } = await supabase
+        .from("businesses")
+        .select("is_demo,demo_expires_at")
+        .eq("id", membership.business_id)
+        .maybeSingle();
+
+      if (business?.is_demo) {
+        const demoExpired = !business.demo_expires_at || new Date(business.demo_expires_at).getTime() <= Date.now();
+        if (demoExpired) {
+          if (path.startsWith("/api/")) return NextResponse.json({ error: "This Waypoint demo has expired. Contact the team to extend access." }, { status: 403 });
+          const target = request.nextUrl.clone();
+          target.pathname = "/demo-expired";
+          target.search = "";
+          return NextResponse.redirect(target);
+        }
+      } else {
       const { data: subscription } = await supabase
         .from("subscriptions")
         .select("status,end_date")
@@ -115,6 +131,7 @@ export async function updateSession(request: NextRequest) {
         target.search = "";
 
         return NextResponse.redirect(target);
+      }
       }
     }
   }

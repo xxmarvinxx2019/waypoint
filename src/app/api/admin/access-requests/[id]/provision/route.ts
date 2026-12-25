@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { sendAccountProvisionedEmail } from "@/lib/email/emailjs";
 
 export const runtime = "nodejs";
 
@@ -78,7 +79,26 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: `The Auth account was prepared, but workspace provisioning failed: ${provisionError.message}. You can retry this action after correcting the issue.`, authUserId, accountCreated: !existing, temporaryPassword, email, mustChangePassword: true }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, email, authUserId, businessId, accountCreated: !existing, temporaryPassword, mustChangePassword: true });
+    // Email delivery is best-effort: provisioning remains successful even if the provider is unavailable.
+    const emailDelivery = await sendAccountProvisionedEmail({
+      email,
+      fullName: requestRow.full_name,
+      companyName: requestRow.company_name,
+      temporaryPassword,
+      loginUrl: `${request.nextUrl.origin}/login`,
+    });
+
+    return NextResponse.json({
+      success: true,
+      email,
+      authUserId,
+      businessId,
+      accountCreated: !existing,
+      temporaryPassword,
+      mustChangePassword: true,
+      emailSent: emailDelivery.sent,
+      emailDeliveryMessage: emailDelivery.sent ? null : emailDelivery.message,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unexpected account provisioning error.";
     return NextResponse.json({ error: message }, { status: 500 });

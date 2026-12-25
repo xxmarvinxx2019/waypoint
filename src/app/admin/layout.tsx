@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { CalendarDays, ChevronRight, CreditCard, LayoutDashboard, LogOut, Menu, ShieldCheck, Wallet, X, Users, Building2, ReceiptText, ClipboardList, Settings, CircleDollarSign } from "lucide-react";
+import { CalendarDays, ChevronRight, CreditCard, LayoutDashboard, LogOut, Menu, ShieldCheck, Wallet, X, Users, Building2, ReceiptText, ClipboardList, Settings, CircleDollarSign, MonitorPlay } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { createClient } from "@/lib/supabase/client";
 import { AdminPaymentNotifications } from "@/app/admin/_components/admin-payment-notifications";
@@ -12,6 +12,7 @@ const groups = [
   { label: "Payment verification", href: "/admin/payments", icon: CreditCard },
   { label: "Payment methods", href: "/admin/payment-methods", icon: Wallet },
   { label: "Demo requests", href: "/admin/demo-requests", icon: CalendarDays },
+  { label: "Demo accounts", href: "/admin/demo-accounts", icon: MonitorPlay },
   { label: "Plans & pricing", href: "/admin/plans", icon: Wallet },
   { label: "Expansion requests", href: "/admin/expansion", icon: Building2 },
   { label: "Audit logs", href: "/admin/audit-logs", icon: ClipboardList },

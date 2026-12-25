@@ -4,7 +4,7 @@ import { WorkspaceShell } from "@/components/workspace/shell";
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 export default async function DashboardLayout({children}:{children:React.ReactNode}) {
- const supabase=await createClient(); const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect('/login');
+ const supabase=await createClient(); const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect('/login'); if(user.app_metadata?.must_change_password===true) redirect('/first-login');
  const {data:memberships}=await supabase.from('business_memberships').select('id,business_id,role_id,businesses(id,name,industry,currency_code),roles(role_key)').eq('user_id',user.id).eq('status','active');
  const business=(memberships??[]).map((m:any)=>Array.isArray(m.businesses)?m.businesses[0]:m.businesses).find(Boolean); if(!business) redirect('/onboarding');
  const activeMembership=(memberships??[]).find((m:any)=>{const b=Array.isArray(m.businesses)?m.businesses[0]:m.businesses;return !!b;});
