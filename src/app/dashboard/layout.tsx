@@ -25,7 +25,7 @@ export default async function DashboardLayout({children}:{children:React.ReactNo
  }
  const cookieStore=await cookies();
  const requestedBranch=cookieStore.get('waypoint_branch_id')?.value||'';
- const activeBranchId=accessibleBranches.some((branch:any)=>branch.id===requestedBranch)?requestedBranch:'';
+ const activeBranchId=accessibleBranches.some((branch:any)=>branch.id===requestedBranch)?requestedBranch:(roleKey!=='owner' && accessibleBranches.length===1 ? accessibleBranches[0].id : '');
  const firstName=(user.user_metadata?.full_name as string|undefined)?.trim().split(/\s+/)[0]||user.email?.split('@')[0]||'there';
  return <WorkspaceShell businessName={business.name} businessId={businessId} userId={user.id} industry={business.industry} firstName={firstName} roleKey={roleKey} permissions={permissions} branches={accessibleBranches} activeBranchId={activeBranchId}>{daysLeft!==null && daysLeft<=30 ? <div className="mx-auto mt-4 max-w-[1500px] px-5 sm:px-8 lg:px-10"><div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"><span><strong>Subscription renewal reminder:</strong> Your Waypoint access {daysLeft<=0?'has expired':`expires in ${daysLeft} day${daysLeft===1?'':'s'}`} ({expiry?.toLocaleDateString('en-PH')}). Renew early to avoid interruption.</span><Link href="/subscription-renewal" className="rounded-lg bg-amber-900 px-3 py-2 font-bold text-white">Renew subscription</Link></div></div>:null}{children}</WorkspaceShell>;
 }

@@ -13,10 +13,19 @@ export async function getWorkspaceAccess(): Promise<WorkspaceAccess | null> {
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) return null;
-  const { data: membership } = await db
+  // Match the dashboard layout's workspace resolution: select the first active
+  // membership that still resolves to a business. Avoid an independent
+  // limit(1) query choosing a different membership/business context.
+  const { data: memberships, error: membershipError } = await db
     .from('business_memberships')
-    .select('id,business_id,role_id,roles(role_key)')
-    .eq('user_id', user.id).eq('status', 'active').limit(1).maybeSingle();
+    .select('id,business_id,role_id,roles(role_key),businesses(id)')
+    .eq('user_id', user.id)
+    .eq('status', 'active');
+  if (membershipError) return null;
+  const membership = (memberships || []).find((item: any) => {
+    const business = Array.isArray(item.businesses) ? item.businesses[0] : item.businesses;
+    return Boolean(business?.id);
+  }) as any;
   if (!membership) return null;
   const role = Array.isArray((membership as any).roles) ? (membership as any).roles[0] : (membership as any).roles;
   if (!role?.role_key) return null;
@@ -33,8 +42,21 @@ export async function getWorkspaceAccess(): Promise<WorkspaceAccess | null> {
   return { db, user, businessId: membership.business_id, membershipId: membership.id, roleKey: role.role_key, permissions };
 }
 
+const permissionImplications: Record<string, string[]> = {
+  'sales.view': ['sales.manage', 'sales.create'],
+  'inventory.view': ['inventory.manage', 'inventory.adjust'],
+  'products.view': ['products.manage'],
+  'finance.view': ['finance.manage', 'expenses.view', 'expenses.manage'],
+  'customers.view': ['customers.manage', 'sales.manage'],
+  'suppliers.view': ['suppliers.manage'],
+  'purchasing.view': ['purchasing.manage', 'purchasing.receive', 'purchasing.approve'],
+  'integrations.view': ['integrations.manage', 'imports.manage'],
+  'team.view': ['team.manage', 'workspace.manage'],
+};
+
 export function can(access: WorkspaceAccess, permission: string) {
-  return access.roleKey === 'owner' || access.permissions.has('*') || access.permissions.has(permission);
+  if (access.roleKey?.toLowerCase() === 'owner' || access.permissions.has('*') || access.permissions.has(permission)) return true;
+  return (permissionImplications[permission] || []).some(grant => access.permissions.has(grant));
 }
 
 export function requirePermission(access: WorkspaceAccess | null, permission: string) {

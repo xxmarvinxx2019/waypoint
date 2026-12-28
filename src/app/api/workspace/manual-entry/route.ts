@@ -27,7 +27,8 @@ export async function POST(request: Request) {
   const accessibleBranches = access ? await getAccessibleBranches(access) : [];
   const cookieStore = await cookies();
   const selectedBranchId = cookieStore.get('waypoint_branch_id')?.value || '';
-  const defaultBranch = accessibleBranches.find((branch:any)=>branch.id===selectedBranchId) || accessibleBranches[0];
+  const defaultBranch = accessibleBranches.find((branch:any)=>branch.id===selectedBranchId);
+  if (['product','sale','daily-summary','expense'].includes(String(body.kind)) && !defaultBranch) return fail('Choose a specific branch before saving this entry. All Branches is a viewing context, not a transaction destination.', 400);
 
   if (body.kind === 'product') {
     const name = String(body.name || '').trim();

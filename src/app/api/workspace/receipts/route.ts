@@ -1,6 +1,7 @@
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { getWorkspaceAccess, requirePermission } from '@/lib/workspace/access';
 
 const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
@@ -32,6 +33,7 @@ async function getContext() {
 }
 
 export async function POST(req: Request) {
+  const access = await getWorkspaceAccess();
   const { db, user, businessId } = await getContext();
 
   if (!user) {
@@ -47,6 +49,10 @@ export async function POST(req: Request) {
   const file = form.get('file');
   const expenseId = String(form.get('expenseId') || '');
   const purchaseOrderId = String(form.get('purchaseOrderId') || '');
+
+  const requiredPermission = expenseId ? 'finance.manage' : 'purchasing.receive';
+  const denied = requirePermission(access, requiredPermission);
+  if (denied) return fail(denied.error, denied.status);
 
   if (!(file instanceof File) || (!expenseId && !purchaseOrderId)) {
     return fail('Choose a receipt file and record.');
@@ -157,6 +163,7 @@ export async function POST(req: Request) {
 }
 
 export async function GET(req: Request) {
+  const access = await getWorkspaceAccess();
   const { db, user, businessId } = await getContext();
 
   if (!user) {
@@ -175,6 +182,9 @@ export async function GET(req: Request) {
   if (!expenseId && !purchaseOrderId) {
     return fail('Record is required.');
   }
+
+  const denied = requirePermission(access, expenseId ? 'finance.view' : 'purchasing.view');
+  if (denied) return fail(denied.error, denied.status);
 
   const table = expenseId ? 'expense_receipts' : 'purchase_receipts';
   const column = expenseId ? 'expense_id' : 'purchase_order_id';

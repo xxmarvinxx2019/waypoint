@@ -7,8 +7,32 @@ import { createClient } from "@/lib/supabase/client";
 import { Brand } from "@/components/brand";
 export default function LoginPage(){
   const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false); const [showPassword,setShowPassword]=useState(false); const router=useRouter();
-  async function submit(e:React.FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError("");try{const supabase=createClient();const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;const user=data.user;if(user?.app_metadata?.must_change_password===true){router.replace("/first-login");router.refresh();return;}const {data:isAdmin}=await supabase.rpc("is_platform_admin");router.replace(isAdmin?"/admin":"/dashboard");router.refresh();}catch(err){setError(err instanceof Error?err.message:"Unable to sign in.");}finally{setBusy(false);}}
+  async function submit(e:React.FormEvent){
+    e.preventDefault();
+    if(busy)return;
+    setBusy(true);
+    setError("");
+    try{
+      const supabase=createClient();
+      const {data,error}=await supabase.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      const user=data.user;
+      if(user?.app_metadata?.must_change_password===true){
+        router.replace("/first-login");
+        router.refresh();
+        return;
+      }
+      const {data:isAdmin}=await supabase.rpc("is_platform_admin");
+      router.replace(isAdmin?"/admin":"/dashboard");
+      router.refresh();
+      // Keep the form locked while Next.js completes the destination navigation.
+    }catch(err){
+      setError(err instanceof Error?err.message:"Unable to sign in.");
+      setBusy(false);
+    }
+  }
   return <main className="min-h-screen bg-[#F7F9F6] lg:grid lg:grid-cols-[1.02fr_.98fr]">
+    {busy&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#f7f9f6]/90 px-5 backdrop-blur-sm" role="status" aria-live="polite"><div className="w-full max-w-sm rounded-2xl border border-[#e3ebe4] bg-white p-7 text-center shadow-xl"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#e8f4eb] text-[#16804d]"><LoaderCircle className="animate-spin" size={24}/></span><h2 className="mt-4 text-base font-extrabold text-[#17251e]">Preparing your workspace</h2><p className="mt-2 text-sm leading-6 text-[#718078]">Your sign-in is successful. We’re securely loading your account and workspace. Please keep this page open.</p></div></div>}
     <section className="relative hidden min-h-screen overflow-hidden bg-[#064E3B] px-12 py-12 text-white lg:flex lg:flex-col xl:px-20">
       <div className="absolute -right-32 -top-32 h-[520px] w-[520px] rounded-full border border-white/10"/><div className="absolute -right-8 top-16 h-[370px] w-[370px] rounded-full border border-white/10"/><div className="absolute -bottom-40 -left-32 h-[470px] w-[470px] rounded-full bg-[#0b6347] opacity-60"/>
       <div className="relative z-10"><Brand light/></div>

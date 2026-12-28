@@ -1,6 +1,6 @@
 import {redirect} from 'next/navigation';
 import {InventoryWorkspace} from '@/components/workspace/inventory-workspace';
-import {getWorkspaceAccess,getAccessibleBranches} from '@/lib/workspace/access';
+import {getWorkspaceAccess,getAccessibleBranches,can} from '@/lib/workspace/access';
 import {cookies} from 'next/headers';
 
 type SearchParams = { page?: string; pageSize?: string; q?: string; status?: string };
@@ -31,5 +31,15 @@ export default async function InventoryPage({searchParams}:{searchParams:Promise
   const {data:s,error:stockError}=ids.length?await db.from('inventory_records').select('id,product_id,quantity_on_hand,reorder_level,branch_id').eq('business_id',access.businessId).in('product_id',ids).in('branch_id',visibleBranchIds):{data:[],error:null};
   if(stockError) throw new Error(`Unable to load stock balances: ${stockError.message}`);
   const total=count||0;
-  return <InventoryWorkspace products={products} stocks={s||[]} page={page} pageSize={pageSize} total={total} query={query} status={status}/>;
+  return <InventoryWorkspace
+    products={products}
+    stocks={s||[]}
+    page={page}
+    pageSize={pageSize}
+    total={total}
+    query={query}
+    status={status}
+    canManageProducts={can(access,'products.manage')}
+    canAdjustInventory={can(access,'inventory.adjust') || can(access,'inventory.manage')}
+  />;
 }

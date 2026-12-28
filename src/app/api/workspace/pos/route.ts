@@ -10,8 +10,9 @@ export async function POST(req:Request){
  const membership={business_id:access!.businessId};
  const accessibleBranches=await getAccessibleBranches(access!);
  const cookieStore=await cookies();
- const selectedBranchId=cookieStore.get('waypoint_branch_id')?.value||'';
- const branch=accessibleBranches.find((item:any)=>item.id===selectedBranchId)||accessibleBranches[0]; if(!branch)return fail('No active branch is assigned to your account. Ask your workspace Owner to assign a branch.',403);
+ const requestedBranchId=String(body.branchId||cookieStore.get('waypoint_branch_id')?.value||'');
+ const branch=accessibleBranches.find((item:any)=>item.id===requestedBranchId) || (accessibleBranches.length===1 ? accessibleBranches[0] : null);
+ if(!branch)return fail('Select a specific destination branch before completing a sale. All Accessible Branches is a viewing context, not a checkout destination.',400);
  const items=Array.isArray(body.items)?body.items:[]; if(!items.length)return fail('Add products to the sale.');
  const clean=items.map((x:any)=>({product_id:String(x.productId||''),quantity:Number(x.quantity),unit_price:x.unitPrice===undefined?null:Number(x.unitPrice)}));
  if(clean.some((x:any)=>!x.product_id||!Number.isFinite(x.quantity)||x.quantity<=0||(x.unit_price!==null&&(!Number.isFinite(x.unit_price)||x.unit_price<0))))return fail('Check the product quantities and prices.');

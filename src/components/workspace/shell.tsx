@@ -108,6 +108,8 @@ export function WorkspaceShell({
   const router = useRouter();
   const [branchSaving, setBranchSaving] = useState(false);
   const [branchError, setBranchError] = useState("");
+  const [branchNotice, setBranchNotice] = useState("");
+  const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -133,6 +135,19 @@ export function WorkspaceShell({
   useEffect(() => {
     setProfileOpen(false);
   }, [path]);
+
+  useEffect(() => {
+    if (pendingBranchId !== null && activeBranchId === pendingBranchId) {
+      setBranchSaving(false);
+      setPendingBranchId(null);
+    }
+  }, [activeBranchId, pendingBranchId]);
+
+  useEffect(() => {
+    if (!branchNotice) return;
+    const timer = window.setTimeout(() => setBranchNotice(""), 4200);
+    return () => window.clearTimeout(timer);
+  }, [branchNotice]);
 
   const allowed = (href: string) => {
     if (href === "/dashboard/roles") return roleKey === "owner";
@@ -174,8 +189,9 @@ export function WorkspaceShell({
       "customers.view": ["customers.manage", "sales.manage"],
       "integrations.view": ["integrations.manage", "imports.manage"],
       "team.view": ["team.manage", "workspace.manage"],
-      "purchasing.view": ["purchasing.manage", "inventory.manage"],
-      "suppliers.view": ["suppliers.manage", "inventory.manage"],
+      "purchasing.view": ["purchasing.manage", "purchasing.receive", "purchasing.approve"],
+      "suppliers.view": ["suppliers.manage"],
+      "automations.view": ["reports.view"],
     };
     return [key, ...(aliases[key] || [])].some(permission => permissions.includes(permission) || permissions.includes("*"));
   };
@@ -274,22 +290,35 @@ export function WorkspaceShell({
           </div>
 
           <div className="flex items-center gap-3">
-            {branches.length > 0 && <div className="flex max-w-[150px] items-center gap-1 rounded-xl border border-[#e3ebe4] bg-white px-2 py-1.5 sm:max-w-none sm:gap-2 sm:px-3">
+            {branches.length > 1 && <div className="flex max-w-[150px] items-center gap-1 rounded-xl border border-[#e3ebe4] bg-white px-2 py-1.5 sm:max-w-none sm:gap-2 sm:px-3">
               <span className="hidden text-[10px] font-bold uppercase tracking-wide text-[#87938c] md:inline">Branch</span>
-              <select aria-label="Select active branch context" disabled={branchSaving} value={activeBranchId} onChange={async (event) => {
-                setBranchSaving(true); setBranchError("");
+              <select aria-label="Select active branch context" disabled={branchSaving} value={pendingBranchId ?? activeBranchId} onChange={async (event) => {
+                const nextBranchId = event.target.value;
+                const nextBranchName = branches.find((branch) => branch.id === nextBranchId)?.name || "All accessible branches";
+                if (nextBranchId === activeBranchId) return;
+                setBranchSaving(true);
+                setPendingBranchId(nextBranchId);
+                setBranchError("");
+                setBranchNotice("");
                 try {
-                  const response = await fetch('/api/workspace/branch-context', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({branchId:event.target.value || null}) });
+                  const response = await fetch('/api/workspace/branch-context', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({branchId:nextBranchId || null}) });
                   const result = await response.json();
                   if (!response.ok) throw new Error(result.error || 'Unable to change branch.');
+                  window.dispatchEvent(new CustomEvent('waypoint:branch-context-changed', {
+                    detail: { branchId: nextBranchId },
+                  }));
+                  setBranchNotice(`Switching to ${nextBranchName}. Updating your workspace…`);
                   router.refresh();
-                } catch (error) { setBranchError(error instanceof Error ? error.message : 'Unable to change branch.'); }
-                finally { setBranchSaving(false); }
+                } catch (error) {
+                  setBranchSaving(false);
+                  setPendingBranchId(null);
+                  setBranchError(error instanceof Error ? error.message : 'Unable to change branch.');
+                }
               }} className="max-w-[118px] bg-transparent text-[10px] font-semibold text-[#304137] outline-none sm:max-w-[190px] sm:text-xs">
-                <option value="">All accessible branches</option>
+                {roleKey === "owner" ? <option value="">All accessible branches</option> : (!activeBranchId && <option value="" disabled>Select a branch</option>)}
                 {branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
               </select>
-              {branchSaving && <span className="text-[10px] text-[#87938c]">Saving…</span>}
+              {branchSaving && <span className="inline-flex items-center gap-1 text-[10px] text-[#16804d]"><span className="h-3 w-3 animate-spin rounded-full border-2 border-[#b8ddc5] border-t-[#16804d]" />Loading…</span>}
             </div>}
             <NotificationBell active={path.startsWith("/dashboard/notifications")} businessId={businessId} userId={userId} />
 
@@ -341,7 +370,11 @@ export function WorkspaceShell({
         </header>
 
         {branchError && <div role="alert" className="mx-5 mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 sm:mx-8">{branchError}</div>}
-        <div className="admin-route-transition">{children}</div>
+        {branchNotice && <div role="status" aria-live="polite" className="mx-5 mt-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 sm:mx-8"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-600" />{branchNotice}</div>}
+        <div className={`admin-route-transition transition-opacity duration-150 ${branchSaving ? "pointer-events-none opacity-50" : "opacity-100"}`} aria-busy={branchSaving}>
+          {children}
+        </div>
+        {branchSaving && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#f7f9f6]/55 backdrop-blur-[2px]" role="status" aria-live="polite"><div className="flex items-center gap-3 rounded-2xl border border-[#e2ebe3] bg-white px-5 py-4 shadow-xl"><span className="h-5 w-5 animate-spin rounded-full border-[3px] border-[#d7e9dc] border-t-[#16804d]"/><div><p className="text-sm font-bold text-[#26372d]">Updating branch view</p><p className="mt-0.5 text-xs text-[#718078]">Refreshing records and summaries…</p></div></div></div>}
       </div>
 
       {mobileOpen && (

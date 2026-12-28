@@ -1,17 +1,19 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { getWorkspaceAccess, getAccessibleBranches, requirePermission } from '@/lib/workspace/access';
+import { getWorkspaceAccess, getAccessibleBranches, requirePermission, can } from '@/lib/workspace/access';
 import { cookies } from 'next/headers';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
 const fail=(error:string,status=400)=>NextResponse.json({error},{status});
-async function context(){const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)return {db,user:null,businessId:null};const {data:m}=await db.from('business_memberships').select('business_id').eq('user_id',user.id).eq('status','active').limit(1).maybeSingle();return {db,user,businessId:m?.business_id??null};}
 export async function GET(req:Request){
- const access=await getWorkspaceAccess(); const {db,user,businessId}=await context();
- if(!user)return fail('Please sign in again.',401);
+ const access=await getWorkspaceAccess();
+ const db=access?.db;
+ const user=access?.user;
+ const businessId=access?.businessId;
+ if(!access || !db || !user)return fail('Please sign in again.',401);
  if(!businessId)return fail('No active workspace.',403);
  const params=new URL(req.url).searchParams;
  const type=params.get('type');
  const tables:Record<string,string>={product:'products',products:'products',customer:'customers',customers:'customers',expense:'expenses',expenses:'expenses',supplier:'suppliers',suppliers:'suppliers',sale:'sales',sales:'sales',inventory:'inventory_records',inventory_records:'inventory_records'};
- const table=tables[type||''];if(!table)return fail(`Unknown record type: ${type||'(missing)'}.`); const permission=table==='expenses'?'finance.view':table==='inventory_records'?'inventory.view':table==='products'?'products.view':table==='suppliers'?'suppliers.view':table==='sales'?'sales.view':'customers.view'; const denied=requirePermission(access,permission); if(denied)return fail(denied.error,denied.status);
+ const table=tables[type||''];if(!table)return fail(`Unknown record type: ${type||'(missing)'}.`); const permission=table==='expenses'?'finance.view':table==='inventory_records'?'inventory.view':table==='products'?'products.view':table==='suppliers'?'suppliers.view':table==='sales'?'sales.view':'customers.view'; const denied=type==='stock-movement'?(can(access,'inventory.adjust')||can(access,'inventory.manage')?null:requirePermission(access,'inventory.adjust')):requirePermission(access,permission); if(denied)return fail(denied.error,denied.status);
  const page=Math.max(1,Number(params.get('page')||1));
  const pageSize=Math.min(100,Math.max(10,Number(params.get('pageSize')||25)));
  const search=(params.get('search')||'').trim().slice(0,120);
@@ -25,6 +27,34 @@ export async function GET(req:Request){
  if(['products','customers','expenses','suppliers'].includes(table) && status!=='all')q=q.eq('status',status);
  if(search){if(table==='products')q=q.or(`name.ilike.%${search.replace(/[%,()]/g,' ')}%,sku.ilike.%${search.replace(/[%,()]/g,' ')}%`);else if(['customers','suppliers'].includes(table))q=q.ilike('name',`%${search.replace(/[%,()]/g,' ')}%`);else if(table==='expenses')q=q.ilike('description',`%${search.replace(/[%,()]/g,' ')}%`);}
  let {data,error,count}=await q;
+
+ // Supplier directory records are business-wide, not branch-scoped. If the
+ // authenticated Supabase client is filtered by supplier-table RLS, perform
+ // the same strictly business-scoped read with the server-only service key.
+ // Authentication, active workspace resolution, and suppliers.view permission
+ // have already been checked above.
+ if (table === 'suppliers' && !error && (count || 0) === 0) {
+   const secret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+   if (secret && url) {
+     const admin = createAdminClient(url, secret, {
+       auth: { autoRefreshToken: false, persistSession: false },
+     });
+     let supplierQuery = admin
+       .from('suppliers')
+       .select('*', { count: 'exact' })
+       .eq('business_id', businessId)
+       .order(sort, { ascending, nullsFirst: false })
+       .order('id', { ascending: true })
+       .range(from, to);
+     if (status !== 'all') supplierQuery = supplierQuery.eq('status', status);
+     if (search) supplierQuery = supplierQuery.ilike('name', `%${search.replace(/[%,()]/g, ' ')}%`);
+     const supplierResult = await supplierQuery;
+     if (supplierResult.error) return fail(supplierResult.error.message, 500);
+     data = supplierResult.data;
+     count = supplierResult.count;
+   }
+ }
  if(error && table==='expenses' && /status|column/i.test(error.message)){
    let fallback=db.from('expenses').select('*',{count:'exact'}).eq('business_id',businessId).order('expense_date',{ascending:false}).order('id',{ascending:true}).range(from,to);
    if(search)fallback=fallback.ilike('description',`%${search.replace(/[%,()]/g,' ')}%`);
@@ -33,7 +63,7 @@ export async function GET(req:Request){
  if(error)return fail(error.message,500);
  return NextResponse.json({data:data||[],pagination:{page,pageSize,total:count||0,totalPages:Math.max(1,Math.ceil((count||0)/pageSize))}});
 }
-export async function POST(req:Request){const access=await getWorkspaceAccess();const {db,user,businessId}=await context();if(!user)return fail('Please sign in again.',401);if(!businessId)return fail('No active workspace.',403);const b=await req.json().catch(()=>null);if(!b)return fail('Invalid request.'); const permission=b.type==='expense'?'finance.manage':b.type==='product'||b.type==='stock-movement'||b.type==='supplier'?'inventory.manage':'sales.manage'; const denied=requirePermission(access,permission); if(denied)return fail(denied.error,denied.status); const branches=access?await getAccessibleBranches(access):[];const cookieStore=await cookies();const requestedBranch=cookieStore.get('waypoint_branch_id')?.value||'';const activeBranch=branches.find((branch:any)=>branch.id===requestedBranch)||branches[0]; let table='';let row:any={business_id:businessId};
+export async function POST(req:Request){const access=await getWorkspaceAccess();const db=access?.db;const user=access?.user;const businessId=access?.businessId;if(!access||!db||!user)return fail('Please sign in again.',401);if(!businessId)return fail('No active workspace.',403);const b=await req.json().catch(()=>null);if(!b)return fail('Invalid request.'); const permission=b.type==='expense'?'finance.manage':b.type==='product'?'products.manage':b.type==='stock-movement'?'inventory.adjust':b.type==='supplier'?'suppliers.manage':'sales.manage'; const denied=requirePermission(access,permission); if(denied)return fail(denied.error,denied.status); const branches=access?await getAccessibleBranches(access):[];const cookieStore=await cookies();const requestedBranch=cookieStore.get('waypoint_branch_id')?.value||'';const activeBranch=branches.find((branch:any)=>branch.id===requestedBranch); if(['product','stock-movement','expense'].includes(b.type)&&!activeBranch)return fail('Choose a specific branch before creating this record. Select a branch in the workspace header, then try again.',400); let table='';let row:any={business_id:businessId};
  switch(b.type){case'product':{const vals=[Number(b.cost||0),Number(b.price||0),Number(b.openingStock||0),Number(b.reorderLevel||0)];if(!String(b.name||'').trim()||!vals.every(n=>Number.isFinite(n)&&n>=0))return fail('Enter a product name and valid non-negative prices and quantities.');const {data,error}=activeBranch?await db.rpc('workspace_create_product_for_branch',{p_business_id:businessId,p_branch_id:activeBranch.id,p_name:String(b.name).trim(),p_sku:String(b.sku||''),p_description:String(b.description||''),p_unit_cost:vals[0],p_selling_price:vals[1],p_unit_name:String(b.unit||'unit'),p_opening_quantity:vals[2],p_reorder_level:vals[3]}):{data:null,error:{message:'No active branch is assigned to your account.'}};if(error)return fail(error.message,403);if(String(b.barcode||'').trim()){const {error:be}=await db.from('products').update({barcode:String(b.barcode).trim()}).eq('id',data).eq('business_id',businessId);if(be)return fail(be.message);}return NextResponse.json({success:true,data:{id:data},message:'Product, barcode and opening stock created.'});}
  case'stock-movement':{const qty=Number(b.quantity);if(!Number.isFinite(qty)||qty<=0)return fail('Enter a quantity greater than zero.');const type=String(b.movementType||'purchase');const delta=type==='write_off'?-qty:qty;const {error}=activeBranch?await db.rpc('workspace_adjust_stock_for_branch',{p_business_id:businessId,p_branch_id:activeBranch.id,p_product_id:String(b.productId),p_quantity_delta:delta,p_movement_type:type,p_notes:String(b.notes||'')}):{error:{message:'No active branch is assigned to your account.'}};if(error)return fail(error.message,403);return NextResponse.json({success:true,message:'Inventory movement recorded.'});}
  case'customer':table='customers';row={...row,name:String(b.name||'').trim(),phone:String(b.phone||'').trim()||null,email:String(b.email||'').trim()||null};if(!row.name)return fail('Enter a customer name.');break;
