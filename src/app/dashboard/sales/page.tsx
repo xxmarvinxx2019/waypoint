@@ -7,6 +7,7 @@ export default async function SalesPage() {
   const access = await getWorkspaceAccess();
   if (!access) redirect("/login");
 
+  const { data: business } = await access.db.from("businesses").select("name").eq("id", access.businessId).maybeSingle();
   const branches = await getAccessibleBranches(access);
   const cookieStore = await cookies();
   const requestedBranchId = cookieStore.get("waypoint_branch_id")?.value || "";

@@ -1,15 +1,17 @@
+import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 
 export type WorkspaceAccess = {
   db: Awaited<ReturnType<typeof createClient>>;
   user: any;
   businessId: string;
+  business: { id: string; name: string; industry: string | null; currency_code: string | null };
   membershipId: string;
   roleKey: string;
   permissions: Set<string>;
 };
 
-export async function getWorkspaceAccess(): Promise<WorkspaceAccess | null> {
+export const getWorkspaceAccess = cache(async (): Promise<WorkspaceAccess | null> => {
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) return null;
@@ -18,7 +20,7 @@ export async function getWorkspaceAccess(): Promise<WorkspaceAccess | null> {
   // limit(1) query choosing a different membership/business context.
   const { data: memberships, error: membershipError } = await db
     .from('business_memberships')
-    .select('id,business_id,role_id,roles(role_key),businesses(id)')
+    .select('id,business_id,role_id,roles(role_key),businesses(id,name,industry,currency_code)')
     .eq('user_id', user.id)
     .eq('status', 'active');
   if (membershipError) return null;
@@ -39,8 +41,9 @@ export async function getWorkspaceAccess(): Promise<WorkspaceAccess | null> {
   }).filter(Boolean));
   // Owner is always unrestricted, including permissions added by future migrations.
   if (role.role_key === 'owner') permissions.add('*');
-  return { db, user, businessId: membership.business_id, membershipId: membership.id, roleKey: role.role_key, permissions };
-}
+  const business = Array.isArray(membership.businesses) ? membership.businesses[0] : membership.businesses;
+  return { db, user, businessId: membership.business_id, business, membershipId: membership.id, roleKey: role.role_key, permissions };
+});
 
 const permissionImplications: Record<string, string[]> = {
   'sales.view': ['sales.manage', 'sales.create'],
@@ -67,7 +70,7 @@ export function requirePermission(access: WorkspaceAccess | null, permission: st
 
 
 /** Returns only active branches the current membership is allowed to operate in. */
-export async function getAccessibleBranches(access: WorkspaceAccess) {
+export const getAccessibleBranches = cache(async (access: WorkspaceAccess) => {
   const { data: branches, error } = await access.db
     .from('branches')
     .select('id,name,code,status,created_at')
@@ -84,4 +87,4 @@ export async function getAccessibleBranches(access: WorkspaceAccess) {
   if (assignmentError) throw new Error(`Unable to verify branch assignments: ${assignmentError.message}`);
   const allowed = new Set((assignments || []).map((row: any) => row.branch_id));
   return (branches || []).filter((branch: any) => allowed.has(branch.id));
-}
+});

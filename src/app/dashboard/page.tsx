@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { Activity, ArrowRight, ArrowUpRight, Boxes, CalendarDays, ChartNoAxesCombined, CircleAlert, Clock3, FileUp, PackageCheck, Sparkles, Wallet, Zap, PencilLine, PlugZap, ShoppingCart } from "lucide-react";
 import { SalesChart } from "@/components/workspace/sales-chart";
-import { getWorkspaceAccess, can } from "@/lib/workspace/access";
+import { getWorkspaceAccess, getAccessibleBranches, can } from "@/lib/workspace/access";
 import { cookies } from "next/headers";
 const REPORTING_TIME_ZONE = 'Asia/Manila';
 const dateKeyInManila = (value: string | Date) => {
@@ -23,16 +22,11 @@ export default async function DashboardPage(){
  const supabase=access.db,user=access.user,bid=access.businessId,roleKey=access.roleKey;
  const permitted=(...keys:string[])=>roleKey==='owner'||keys.some(key=>can(access,key));
  if(!permitted('dashboard.view')) redirect('/dashboard/no-access');
- const {data:business}=await supabase.from('businesses').select('id,name,industry,currency_code').eq('id',bid).single(); if(!business) redirect('/onboarding');
+ const accessibleBranches = await getAccessibleBranches(access);
+ const business=access.business; if(!business) redirect('/onboarding');
  const currency=business.currency_code||'PHP',now=new Date();
  const cookieStore=await cookies();
  const requestedBranchId=cookieStore.get("waypoint_branch_id")?.value||"";
- const {data:allBranches}=await supabase.from('branches').select('id,name,code,status').eq('business_id',bid).eq('status','active').order('created_at',{ascending:true});
- let accessibleBranches=allBranches??[];
- if(roleKey!=='owner') {
-  const {data:myMembership}=await supabase.from('business_memberships').select('id').eq('business_id',bid).eq('user_id',user.id).eq('status','active').maybeSingle();
-  if(myMembership) { const {data:assignments}=await supabase.from('business_membership_branches').select('branch_id').eq('business_id',bid).eq('membership_id',myMembership.id); const allowedIds=(assignments??[]).map((x:any)=>x.branch_id); accessibleBranches=accessibleBranches.filter((b:any)=>allowedIds.includes(b.id)); }
- }
  const selectedBranchId=accessibleBranches.some((b:any)=>b.id===requestedBranchId)?requestedBranchId:null;
  const visibleBranchIds=selectedBranchId?[selectedBranchId]:accessibleBranches.map((b:any)=>b.id);
  const selectedBranch=selectedBranchId?accessibleBranches.find((b:any)=>b.id===selectedBranchId):null;

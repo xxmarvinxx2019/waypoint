@@ -71,11 +71,10 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(target);
   }
 
-  // Check workspace subscription status.
-  if (
-    user &&
-    (path.startsWith("/dashboard") || path.startsWith("/api/workspace"))
-  ) {
+  // API requests still enforce subscription status here. Dashboard page requests
+  // are checked by the dashboard layout itself, so repeating the same database
+  // lookups in middleware only adds latency to every navigation.
+  if (user && path.startsWith("/api/workspace")) {
     const { data: membership } = await supabase
       .from("business_memberships")
       .select("business_id")

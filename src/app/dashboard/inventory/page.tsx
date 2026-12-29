@@ -41,5 +41,7 @@ export default async function InventoryPage({searchParams}:{searchParams:Promise
     status={status}
     canManageProducts={can(access,'products.manage')}
     canAdjustInventory={can(access,'inventory.adjust') || can(access,'inventory.manage')}
+    branches={branches.map((branch:any)=>({id:branch.id,name:branch.name,code:branch.code||null}))}
+    selectedBranchId={selectedBranch?.id || (branches.length===1 ? branches[0].id : '')}
   />;
 }
