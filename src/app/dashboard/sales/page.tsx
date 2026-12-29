@@ -73,6 +73,8 @@ export default async function SalesPage() {
       branchId={selectedBranch?.id || ""}
       branchOptions={branches.map((branch: any) => ({ id: branch.id, name: branch.name }))}
       requiresBranchSelection={!selectedBranch}
+      businessName={business?.name || "Business"}
+      businessAddress=""
     />
   );
 }
