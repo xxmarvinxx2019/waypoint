@@ -86,9 +86,7 @@ export async function POST(request: NextRequest) {
     process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  const expectedPriceId = process.env.NEXT_PUBLIC_PADDLE_PRICE_ID;
-
-  if (!webhookSecret || !supabaseUrl || !serviceKey || !expectedPriceId) {
+  if (!webhookSecret || !supabaseUrl || !serviceKey) {
     return NextResponse.json(
       { error: "Webhook server configuration is incomplete." },
       { status: 500 }
@@ -134,35 +132,8 @@ export async function POST(request: NextRequest) {
 
   const items = transaction?.items ?? [];
 
-  const matchingItem = items.find(
-    (item) =>
-      item.price_id === expectedPriceId ||
-      item.price?.id === expectedPriceId
-  );
-
-  const quantity = matchingItem?.quantity ?? 0;
-
-  // Paddle's subtotal excludes tax. Validate the final amount charged.
-  const finalTotal = Number(
-    transaction?.details?.totals?.grand_total ??
-      transaction?.details?.totals?.total ??
-      NaN
-  );
-
-  if (
-    !transactionId ||
-    transaction?.status !== "completed" ||
-    transaction.currency_code !== "USD" ||
-    typeof accessRequestId !== "string" ||
-    !/^[0-9a-f-]{36}$/i.test(accessRequestId) ||
-    !matchingItem ||
-    quantity !== 1 ||
-    finalTotal !== 1900
-  ) {
-    return NextResponse.json(
-      { error: "Transaction does not match Waypoint Business Access." },
-      { status: 400 }
-    );
+  if (!transactionId || transaction?.status !== "completed" || typeof accessRequestId !== "string" || !/^[0-9a-f-]{36}$/i.test(accessRequestId)) {
+    return NextResponse.json({ error: "Invalid completed transaction payload." }, { status: 400 });
   }
 
   const admin = createSupabaseClient(supabaseUrl, serviceKey, {
@@ -216,7 +187,7 @@ export async function POST(request: NextRequest) {
   const { data: accessRequest, error: requestLookupError } = await admin
     .from("access_requests")
     .select(
-      "id,email,payment_provider,status,paddle_price_id,paddle_transaction_id"
+      "id,email,payment_provider,status,paddle_price_id,paddle_transaction_id,amount,currency_code,plan_id"
     )
     .eq("id", accessRequestId)
     .maybeSingle();
@@ -235,12 +206,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (
-    accessRequest.payment_provider !== "paddle" ||
-    accessRequest.paddle_price_id !== expectedPriceId ||
-    (accessRequest.paddle_transaction_id &&
-      accessRequest.paddle_transaction_id !== transactionId)
-  ) {
+  const matchingItem = items.find((item) => item.price_id === accessRequest.paddle_price_id || item.price?.id === accessRequest.paddle_price_id);
+  const quantity = matchingItem?.quantity ?? 0;
+  const finalTotal = Number(transaction?.details?.totals?.grand_total ?? transaction?.details?.totals?.total ?? NaN);
+  const expectedMinor = Math.round(Number(accessRequest.amount) * 100);
+  if (accessRequest.payment_provider !== "paddle" || !accessRequest.paddle_price_id || !matchingItem || quantity !== 1 || transaction?.currency_code !== accessRequest.currency_code || finalTotal !== expectedMinor || (accessRequest.paddle_transaction_id && accessRequest.paddle_transaction_id !== transactionId)) {
     return NextResponse.json(
       {
         error: "Access request does not match this Paddle transaction.",
@@ -256,14 +226,14 @@ export async function POST(request: NextRequest) {
       .from("access_requests")
       .update({
         status: "approved",
-        amount: 19,
-        currency_code: "USD",
+        amount: accessRequest.amount,
+        currency_code: accessRequest.currency_code,
         transaction_reference: transactionId,
         paddle_transaction_id: transactionId,
         payment_date: now.slice(0, 10),
         reviewed_at: now,
         admin_notes:
-          "Paddle Sandbox payment verified by signed transaction.completed webhook.",
+          "Paddle payment verified by signed transaction.completed webhook.",
       })
       .eq("id", accessRequestId)
       .eq("status", "awaiting_payment")
