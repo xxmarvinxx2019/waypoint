@@ -19,7 +19,7 @@ export default function LandingPage(){
    const onScroll=()=>{const y=window.scrollY,max=document.documentElement.scrollHeight-window.innerHeight;header?.classList.toggle("scrolled",y>20);if(progress)progress.style.width=(max>0?y/max*100:0)+"%"};
    window.addEventListener("scroll",onScroll,{passive:true});onScroll();
    const revealObserver=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add("visible");revealObserver.unobserve(e.target)}}),{threshold:.12,rootMargin:"0px 0px -5% 0px"});
-   document.querySelectorAll(".reveal").forEach((el,i)=>{el.style.setProperty("--reveal-index",String(i%6));revealObserver.observe(el)});
+   document.querySelectorAll<HTMLElement>(".reveal").forEach((el,i)=>{el.style.setProperty("--reveal-index",String(i%6));revealObserver.observe(el)});
    const hero=document.querySelector<HTMLElement>(".hero");
    const onPointerMove=(event:PointerEvent)=>{if(!hero||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;const r=hero.getBoundingClientRect();const x=(event.clientX-r.left)/r.width-.5;const y=(event.clientY-r.top)/r.height-.5;hero.style.setProperty("--pointer-x",`${x*12}px`);hero.style.setProperty("--pointer-y",`${y*10}px`)};
    const onPointerLeave=()=>{hero?.style.setProperty("--pointer-x","0px");hero?.style.setProperty("--pointer-y","0px")};
