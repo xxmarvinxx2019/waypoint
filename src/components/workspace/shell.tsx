@@ -30,6 +30,8 @@ import {
   Truck,
   History,
   RefreshCw,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -111,8 +113,18 @@ export function WorkspaceShell({
   const [branchNotice, setBranchNotice] = useState("");
   const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const isSidebarCollapsed = sidebarCollapsed && !mobileOpen;
   const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSidebarCollapsed(window.localStorage.getItem("waypoint_sidebar_collapsed") === "true");
+  }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("waypoint_sidebar_collapsed", String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -198,11 +210,14 @@ export function WorkspaceShell({
 
   const sidebar = (
     <>
-      <div className="px-3">
-        <Brand />
+      <div className={`flex items-center ${isSidebarCollapsed ? "flex-col justify-center gap-2 px-0" : "justify-between px-3"}`}>
+        <Brand compact={isSidebarCollapsed} />
+        <button type="button" onClick={() => setSidebarCollapsed(v => !v)} aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} className="hidden h-10 w-10 items-center justify-center rounded-xl border border-[#e7eee8] bg-white text-[#718078] shadow-sm transition hover:border-[#c9ddce] hover:bg-[#f1f7f2] hover:text-[#087a4b] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#16845b]/15 lg:inline-flex">
+          {isSidebarCollapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}
+        </button>
       </div>
 
-      <div className="mt-8 rounded-xl border border-[#e1eee4] bg-[#f3faf4] p-3.5">
+      {!isSidebarCollapsed && <div className="mt-8 rounded-xl border border-[#e1eee4] bg-[#f3faf4] p-3.5">
         <p className="text-[10px] font-bold uppercase tracking-[.13em] text-[#16804d]">
           Current workspace
         </p>
@@ -215,23 +230,24 @@ export function WorkspaceShell({
         <p className="mt-1 text-xs text-[#829188]">
           {industry || "Business workspace"}
         </p>
-      </div>
+      </div>}
 
-      <nav className="mt-7 flex-1 space-y-6 overflow-y-auto pb-4">
+      <nav className={`${isSidebarCollapsed ? "mt-7" : "mt-7"} flex-1 space-y-6 overflow-y-auto pb-4`}>
         {groups.map((group) => {
           const visibleItems = group.items.filter(([, href]) => allowed(href));
           if (visibleItems.length === 0) return null;
 
           return (
             <div key={group.label}>
-              <p className="sidebar-label mb-2">{group.label}</p>
+              {!isSidebarCollapsed && <p className="sidebar-label mb-2">{group.label}</p>}
               <div className="space-y-1">
                 {visibleItems.map(([label, href, Icon]) => (
                   <Link
                     key={href}
                     href={href}
                     onClick={() => setMobileOpen(false)}
-                    className={`nav-link ${
+                    title={isSidebarCollapsed ? label : undefined}
+                    className={`nav-link ${isSidebarCollapsed ? "justify-center px-2" : ""} ${
                       path === href ||
                       (href !== "/dashboard" && path.startsWith(`${href}/`))
                         ? "active"
@@ -239,7 +255,7 @@ export function WorkspaceShell({
                     }`}
                   >
                     <Icon size={17} />
-                    {label}
+                    {!isSidebarCollapsed && label}
                   </Link>
                 ))}
               </div>
@@ -248,7 +264,7 @@ export function WorkspaceShell({
         })}
       </nav>
 
-      <div className="mb-3 rounded-xl bg-[#f7f9f6] p-3.5">
+      {!isSidebarCollapsed && <div className="mb-3 rounded-xl bg-[#f7f9f6] p-3.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#405247]">
           <span className="h-2 w-2 rounded-full bg-[#16a34a]" />
           Your data stays yours
@@ -256,18 +272,18 @@ export function WorkspaceShell({
         <p className="mt-1.5 text-[11px] leading-5 text-[#829188]">
           You stay in control of your business data and every action.
         </p>
-      </div>
+      </div>}
 
     </>
   );
 
   return (
     <div className="min-h-screen bg-[#F7F9F6]">
-      <aside className="desktop-sidebar fixed inset-y-0 left-0 z-30 flex w-[252px] flex-col border-r border-[#E5E7EB] bg-white px-4 py-6">
+      <aside className={`desktop-sidebar fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[#E5E7EB] bg-white py-6 transition-[width,padding] duration-200 ${sidebarCollapsed ? "w-[76px] px-2" : "w-[252px] px-4"}`}>
         {sidebar}
       </aside>
 
-      <div className="app-main relative lg:pl-[252px]">
+      <div className={`app-main relative transition-[padding] duration-200 ${sidebarCollapsed ? "lg:pl-[76px]" : "lg:pl-[252px]"}`}>
         <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-5 backdrop-blur sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
