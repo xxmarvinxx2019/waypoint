@@ -17,7 +17,8 @@
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "recharts": "^2.15.4",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "@zxing/browser": "^0.1.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.13",
