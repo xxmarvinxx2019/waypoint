@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   const cookieStore = await cookies();
   const selectedBranchId = cookieStore.get('waypoint_branch_id')?.value || '';
   const defaultBranch = accessibleBranches.find((branch:any)=>branch.id===selectedBranchId);
-  if (['product','sale','daily-summary','expense'].includes(String(body.kind)) && !defaultBranch) return fail('Choose a specific branch before saving this entry. All Branches is a viewing context, not a transaction destination.', 400);
+  if (['product','sale','daily-summary'].includes(String(body.kind)) && !defaultBranch) return fail('Choose a specific branch before saving this entry. All Branches is a viewing context, not a transaction destination.', 400);
 
   if (body.kind === 'product') {
     const name = String(body.name || '').trim();
@@ -72,10 +72,14 @@ export async function POST(request: Request) {
 
   if (body.kind === 'expense') {
     const amount = num(body.amount), category = String(body.category || '').trim(), description = String(body.description || '').trim(), date = String(body.date || '');
+    const scope = body.expenseScope === 'business' ? 'business' : 'branch';
+    const requestedBranchId = String(body.branchId || (scope === 'branch' ? defaultBranch?.id || '' : ''));
+    const expenseBranch = scope === 'branch' ? accessibleBranches.find((branch:any)=>branch.id===requestedBranchId) : null;
     if (!validAmount(amount) || amount <= 0 || !category || !description || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('Complete the expense category, description, amount, and date.');
-    const { error } = await supabase.from('expenses').insert({ business_id: businessId, branch_id: defaultBranch?.id || null, category, description, amount, expense_date: date, payment_method: String(body.paymentMethod || 'cash').toLowerCase(), created_by: createdBy });
+    if (scope === 'branch' && !expenseBranch) return fail('Choose a branch you are authorized to access for this expense.', 403);
+    const { error } = await supabase.from('expenses').insert({ business_id: businessId, branch_id: scope === 'branch' ? expenseBranch!.id : null, category, description, amount, expense_date: date, payment_method: String(body.paymentMethod || 'cash').toLowerCase(), created_by: createdBy });
     if (error) return fail(error.message);
-    return NextResponse.json({ success: true, message: 'Expense recorded.' });
+    return NextResponse.json({ success: true, message: scope === 'branch' ? `Expense recorded for ${expenseBranch!.name}.` : 'Business-wide expense recorded.' });
   }
 
   if (body.kind === 'opening-balance') {
