@@ -3,11 +3,24 @@ import { getWorkspaceAccess, can } from '@/lib/workspace/access';
 
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status});
 
-export async function GET(){
+export async function GET(req:Request){
   const access=await getWorkspaceAccess();
   if(!access)return json({error:'Please sign in again.'},401);
   if(access.roleKey!=='owner'&&!can(access,'notifications.view')&&!can(access,'notifications.manage'))return json({error:'You do not have permission to view notifications.'},403);
   const {db,user,businessId}=access;
+  // Lightweight badge endpoint: do not scan inventory or reconcile alert conditions
+  // when the header only needs an unread count.
+  const summary = new URL(req.url).searchParams.get('summary') === '1';
+  if (summary) {
+    const { count, error } = await db.from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('business_id', businessId)
+      .eq('user_id', user.id)
+      .is('read_at', null)
+      .is('dismissed_at', null);
+    if (error) return json({ error: 'Unable to load notification count.' }, 500);
+    return json({ unread: count || 0 });
+  }
   const canInventory=access.roleKey==='owner'||can(access,'inventory.view')||can(access,'inventory.manage')||can(access,'products.view')||can(access,'products.manage');
   const canPurchasing=access.roleKey==='owner'||can(access,'purchasing.view')||can(access,'purchasing.manage');
   const alerts:Array<{title:string;message:string;notification_type:string;severity:string;source_key:string;href:string}> = [];
@@ -75,6 +88,12 @@ export async function PATCH(req:Request){
   const access=await getWorkspaceAccess();if(!access)return json({error:'Please sign in again.'},401);
   if(access.roleKey!=='owner'&&!can(access,'notifications.manage')&&!can(access,'notifications.view'))return json({error:'You do not have permission.'},403);
   const body=await req.json().catch(()=>null);const id=String(body?.id||'');const action=String(body?.action||'');
+  if(action==='read_all'){
+    const {error}=await access.db.from('notifications').update({read_at:new Date().toISOString()})
+      .eq('business_id',access.businessId).eq('user_id',access.user.id).is('read_at',null).is('dismissed_at',null);
+    if(error)return json({error:'Unable to mark notifications as read.'},500);
+    return json({success:true});
+  }
   if(!id||!['read','dismiss','resolve'].includes(action))return json({error:'Invalid notification action.'},400);
   const patch=action==='read'?{read_at:new Date().toISOString()}:action==='dismiss'?{dismissed_at:new Date().toISOString()}:{resolved_at:new Date().toISOString(),read_at:new Date().toISOString()};
   const {error}=await access.db.from('notifications').update(patch).eq('id',id).eq('business_id',access.businessId).eq('user_id',access.user.id);

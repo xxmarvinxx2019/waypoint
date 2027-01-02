@@ -15,7 +15,7 @@ export function NotificationBell({ active, businessId, userId }: Props) {
 
   const loadCount = useCallback(async () => {
     try {
-      const response = await fetch('/api/workspace/notifications', { cache: 'no-store' });
+      const response = await fetch('/api/workspace/notifications?summary=1', { cache: 'no-store' });
       if (!response.ok) return;
       const data = await response.json();
       setCount(Math.max(0, Number(data.unread) || 0));
@@ -43,9 +43,9 @@ export function NotificationBell({ active, businessId, userId }: Props) {
     const onVisibility = () => { if (document.visibilityState === 'visible') void loadCount(); };
     void loadCount();
 
-    // Reconciliation fallback: the existing API evaluates time-based and
-    // condition-based alerts. Realtime handles delivery as soon as a row is inserted.
-    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void loadCount(); }, 30000);
+    // Realtime delivers new notifications immediately; this lightweight count
+    // refresh is only a fallback for reconnects or missed events.
+    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void loadCount(); }, 60000);
     window.addEventListener(NOTIFICATIONS_UPDATED, onUpdated);
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisibility);
